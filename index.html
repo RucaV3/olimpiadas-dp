@@ -2674,7 +2674,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("submit",e=>{
   e.preventDefault();if(!ready&&e.target.id!=="join"&&e.target.id!=="login")return;
-  if(e.target.id==="login"){if(!fbApi){return}$("lErr").textContent="A entrar…";fbApi.login($("lEmail").value.trim(),$("lPass").value).then(()=>{tab="equipas";history.replaceState(null,"","#equipas")}).catch(x=>{$("lErr").textContent="Não deu: email ou palavra-passe errados."});return}
+  if(e.target.id==="login"){if(!fbApi){return}$("lErr").textContent="A entrar…";const lt=setTimeout(()=>{const el=$("lErr");if(el)el.textContent="Está a demorar. Verifica a ligação à internet e tenta outra vez."},15000);fbApi.login($("lEmail").value.trim(),$("lPass").value).then(()=>{clearTimeout(lt);document.activeElement&&document.activeElement.blur();tab="equipas";history.replaceState(null,"","#equipas");render()}).catch(x=>{clearTimeout(lt);const c=(x&&x.code)||"";const el=$("lErr");if(el)el.textContent=/invalid|wrong|not-found|credential/.test(c)?"Email ou palavra-passe errados.":/too-many/.test(c)?"Demasiadas tentativas. Espera um bocado e tenta outra vez.":/network/.test(c)?"Sem ligação à internet.":"Não deu para entrar ("+c+")."});return}
   if(e.target.id==="join"){const v=$("jName").value.trim().slice(0,30);if(!v)return;myName=v;myAge=String(parseInt($("jAge").value)||"");try{localStorage.setItem("olimp-nome",v);localStorage.setItem("olimp-idade",myAge)}catch(x){}if(room)try{room.presence({olimpName:v,olimpAge:+myAge||null})}catch(x){}render();return}
   if(e.target.id==="addP"){const items=$("pName").value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s:]+(\d{1,3})$/);return m?[m[1].trim(),+m[2]]:[x,null]}).filter(x=>x[0]);if(!items.length)return;const names=items.map(x=>x[0]);change(()=>{S.ages=S.ages||{};items.forEach(([n,a])=>{if(!S.players.includes(n))S.players.push(n);if(a)S.ages[n]=a});S.kicked=(S.kicked||[]).filter(k=>!names.includes(k))});$("pName").focus()}
   if(e.target.id==="addE"){const v=$("eName").value.trim();if(!v)return;change(()=>{S.events.push({id:uid(),name:v,joker:false});S.sample=false});$("eName").focus()}
@@ -2699,7 +2699,7 @@ try{myName=localStorage.getItem("olimp-nome")||"";myAge=localStorage.getItem("ol
 try{const l=!(CFG&&CFG.apiKey)&&localStorage.getItem("olimp-natal");if(l)apply(l)}catch(e){}
 render();
 
-let gotData=false;
+let gotData=false;const onAuth={host:null};
 const FB="https://www.gstatic.com/firebasejs/10.12.2/";
 const fallback=setTimeout(()=>{if(!ready){ready=true;db=null;render()}},20000);
 const busy=()=>{const a=document.activeElement;return a&&a.matches("input,select,textarea")&&$("app").contains(a)};
@@ -2723,8 +2723,9 @@ const busy=()=>{const a=document.activeElement;return a&&a.matches("input,select
       if(isHost&&!offIns){offIns=D.onValue(D.ref(fdb,"inscritos"),sn=>{const v=sn.val()||{};const l=Object.values(v).map(x=>({n:String(x&&x.name||"").trim().slice(0,30),a:+(x&&x.age)||0}));peers=l.map(x=>x.n);peerAge={};l.forEach(x=>{if(x.n&&x.a>0&&x.a<120)peerAge[x.n]=x.a});absorb();if(tab==="equipas"&&!busy())render()},()=>{})}
       if(!isHost&&offIns){offIns();offIns=null}
       if(!isHost&&myName&&tab==="entrar"&&!S.players.includes(myName))room.presence({olimpName:myName,olimpAge:myAge});
-      if(!isHost&&tab==="anfitriao"){}else if(isHost&&tab==="anfitriao"){tab="equipas"}
-      if(!busy())render();
+      const was=onAuth.host;onAuth.host=isHost;
+      if(isHost&&tab==="anfitriao"){tab="equipas";history.replaceState(null,"","#equipas")}
+      if(was!==isHost||!busy())render();
     });
     D.onValue(D.ref(fdb,"estado"),snap=>{
       gotData=true;clearTimeout(fallback);
