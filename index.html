@@ -2442,7 +2442,7 @@ const POOL=[["Renas","#8a4b2a"],["Bonecos de Neve","#2f78b7"],["Pinheiros","#1d7
 const SAMPLE=["Apaga as velas","Blow & Go","Língua-da-sogra","Pêndulo do Pai Natal","Roll the paper","Cascos de rena","Laço às cegas","Torre com estrela"];
 const uid=()=>Math.random().toString(36).slice(2,9);
 const fresh=()=>({v:1,players:[],mode:"mistos",ages:{},judge:null,jokers:{},tb:{},final:null,nTeams:3,teams:[],events:SAMPLE.map(n=>({id:uid(),name:n,joker:false})),results:{},bonus:{},points:[10,9,8,7,6,5,4,3,2,1,0,0,0,0,0,0,0,0,0,0],sample:true});
-let S=fresh(),tab="placar",ready=false,db=null,docRef=null,lastSaved="",undoStack=[],saveT=null,pending=null,editing=null,confirmKey=null,isHost=false,room=null,fbUser=null,fbApi=null,peers=[],peerAge={},myName="",myAge="";
+let S=fresh(),tab="placar",ready=false,db=null,docRef=null,lastSaved="",undoStack=[],saveT=null,pending=null,editing=null,confirmKey=null,isHost=false,room=null,fbUser=null,fbApi=null,insMine=false,peers=[],peerAge={},myName="",myAge="";
 const JOIN=location.href.split("#")[0];
 const CFG=window.OLIMP_FIREBASE||null;
 const GTABS=[["entrar","Inscrição"],["placar","Placar"]];
@@ -2593,12 +2593,13 @@ function vLogin(){
 }
 const myTeam=()=>!isHost&&myName?S.teams.find(t=>t.members.includes(myName)):null;
 function vEntrar(){
-  const ok=myName&&S.players.includes(myName),team=ok&&S.teams.find(t=>t.members.includes(myName)),judge=ok&&S.judge===myName;
+  const allIns=[...S.players,...peers.filter(n=>n&&!S.players.includes(n)&&!(S.kicked||[]).includes(n))].filter((n,i,a)=>a.indexOf(n)===i);
+  const ok=myName&&(S.players.includes(myName)||insMine),team=ok&&S.teams.find(t=>t.members.includes(myName)),judge=ok&&S.judge===myName;
   return `<h2>${team?"A tua dupla":judge?"És o Juiz-Duende!":ok?"Estás inscrito!":"Inscreve-te"}</h2>${judge?`<p class="card">Este ano não jogas numa dupla: és tu que vigias as regras e ajudas a marcar os resultados.</p>`:""}
   ${team?`<div class="team" style="background:${col(team.color)}"><h2 style="margin:0">${esc(team.name)}</h2>${S.teams.length&&ranking().some(x=>x.p)?(()=>{const x=ranking().find(y=>y.t.id===team.id);return `<p style="margin:2px 0 0;font-weight:800;font-size:20px">${x.pos}.º lugar · ${x.p} pontos</p>`})():""}<p style="margin:4px 0 0;font-weight:700">${team.members.map(esc).join(" e ")}</p></div><p class="mute">A classificação atualiza sozinha. Vê todas as duplas no Placar.</p>`:""}
   <div class="card"><form id="join" class="row"><input id="jName" placeholder="O teu nome" autocomplete="given-name" maxlength="30" value="${esc(myName)}" aria-label="O teu nome"><input id="jAge" type="number" inputmode="numeric" min="1" max="110" placeholder="Idade" value="${esc(myAge)}" aria-label="A tua idade" style="flex:0 1 6.5em;width:6.5em" required><button>${myName?"Atualizar":"Entrar"}</button></form>
   <p class="mute">${!room?(CFG?"A ligar…":"As inscrições ainda não estão ligadas. Pede ao anfitrião para escrever o teu nome."):ok?`Inscrito como <b>${esc(myName)}</b>. ${team||judge?"":"Espera pelo sorteio das equipas, que aparece aqui."}`:myName?"Inscrição enviada! O teu nome aparece na lista assim que o anfitrião a confirmar.":"Escreve o nome como a família te conhece."}</p></div>
-  ${S.players.length?`<div class="card"><h3>Já inscritos (${S.players.length})</h3><div class="chips">${S.players.map(p=>`<span class="chip" style="padding-right:12px">${esc(p)}</span>`).join("")}</div></div>`:""}<p class="mute" style="text-align:center"><a href="#anfitriao" data-tab="anfitriao" style="color:inherit">Sou o anfitrião</a></p>`;
+  ${allIns.length?`<div class="card"><h3>Já inscritos (${allIns.length})</h3><div class="chips">${allIns.map(p=>`<span class="chip" style="padding-right:12px">${esc(p)}</span>`).join("")}</div></div>`:""}<p class="mute" style="text-align:center"><a href="#anfitriao" data-tab="anfitriao" style="color:inherit">Sou o anfitrião</a></p>`;
 }
 function qrSvg(){try{const q=qrcode(0,"M");q.addData(JOIN);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return "<p>"+esc(JOIN)+"</p>"}}
 function qr(){const el=$("qr");if(el&&!el.firstChild)el.innerHTML=qrSvg()}
@@ -2723,8 +2724,8 @@ const busy=()=>{const a=document.activeElement;return a&&a.matches("input,select
       fbUser=u;isHost=!!u&&!u.isAnonymous;
       if(!u){U.signInAnonymously(auth).catch(()=>{});room=null;render();return}
       room={presence:o=>D.set(D.ref(fdb,"inscritos/"+u.uid),{name:String(o.olimpName||"").slice(0,30),age:+o.olimpAge||0,at:Date.now()}).catch(x=>toast2("Não consegui enviar a inscrição"))};
-      if(isHost&&!offIns){offIns=D.onValue(D.ref(fdb,"inscritos"),sn=>{const v=sn.val()||{};const l=Object.values(v).map(x=>({n:String(x&&x.name||"").trim().slice(0,30),a:+(x&&x.age)||0}));peers=l.map(x=>x.n);peerAge={};l.forEach(x=>{if(x.n&&x.a>0&&x.a<120)peerAge[x.n]=x.a});absorb();if(tab==="equipas"&&!busy())render()},()=>{})}
-      if(!isHost&&offIns){offIns();offIns=null}
+      if(offIns&&offIns!=="err"){offIns();}offIns=null;
+      {offIns=D.onValue(D.ref(fdb,"inscritos"),sn=>{const v=sn.val()||{};insMine=!!(fbUser&&v[fbUser.uid]);const l=Object.values(v).map(x=>({n:String(x&&x.name||"").trim().slice(0,30),a:+(x&&x.age)||0}));peers=l.map(x=>x.n);peerAge={};l.forEach(x=>{if(x.n&&x.a>0&&x.a<120)peerAge[x.n]=x.a});absorb();if((tab==="equipas"||tab==="entrar")&&!busy())render()},()=>{offIns="err"})}
       if(!isHost&&myName&&tab==="entrar"&&!S.players.includes(myName))room.presence({olimpName:myName,olimpAge:myAge});
       const was=onAuth.host;onAuth.host=isHost;
       if(isHost&&tab==="anfitriao"){tab="equipas";history.replaceState(null,"","#equipas")}
