@@ -117,6 +117,7 @@ label{font-weight:700;font-size:14px;display:grid;gap:4px}
 .conf i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:fall 4s linear infinite}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 @media(prefers-reduced-motion:reduce){.conf{display:none}.rrow,.rfill{transition:none}}
+.mine{background:color-mix(in srgb,var(--gold) 22%,transparent);border-radius:14px;padding:6px 6px 6px 0;outline:2px solid var(--gold)}.mine-card span{font-weight:800;opacity:.85}
 @media(prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 </head>
@@ -2482,11 +2483,12 @@ function vPlacar(){
   const title=champ?`${esc(champ.name)} levam a Taça DP!`:done===0&&!Object.values(S.bonus).some(Boolean)?"Tudo a zeros, que comecem os jogos!":tie?"Empate na liderança!":`${esc(lead.t.name)} na frente`;
   const ties=r.filter(x=>x.pos<=2&&r.some(y=>y!==x&&y.pos===x.pos));
   const fin=r.length>1?[r[0].t,r[1].t]:null;
-  return `<h2>${title}</h2><p class="mute">${done} de ${S.events.length} provas jogadas · cada dupla tem um Jóker que dobra os pontos numa prova</p>
+  const mt=myTeam(),mx=mt&&r.find(x=>x.t.id===mt.id);
+  return `${mx?`<div class="team mine-card" style="background:${col(mt.color)};margin-bottom:14px"><span>A tua dupla</span><h2 style="margin:0">${esc(mt.name)}</h2><p style="margin:2px 0 0;font-weight:800;font-size:20px">${mx.pos}.º lugar · ${mx.p} pontos</p></div>`:""}<h2>${title}</h2><p class="mute">${done} de ${S.events.length} provas jogadas · cada dupla tem um Jóker que dobra os pontos numa prova</p>
   ${champ?`<div class="team" style="background:${col(champ.color)};margin-bottom:14px"><h2 style="margin:0">Taça DP: ${esc(champ.name)}</h2><p style="margin:4px 0 0;font-weight:700">${champ.members.map(esc).join(" e ")}</p></div>`:""}
   ${done&&ties.length&&isHost?`<div class="card"><h3>Desempate: Atira ao balde</h3><p class="mute">Há duplas empatadas nos primeiros lugares. Toca na dupla que ganhar o desempate.</p><div class="row">${ties.map(x=>`<button class="sm ghost" data-tb="${x.t.id}">${esc(x.t.name)}</button>`).join("")}</div></div>`:""}
   ${done===S.events.length&&done&&fin&&!ties.length?`<div class="card"><h3>Final: Jogo do galo</h3><p><b>${esc(fin[0].name)}</b> contra <b>${esc(fin[1].name)}</b></p>${isHost?`<div class="row">${fin.map(t=>`<button class="sm ${S.final===t.id?"gold":"ghost"}" data-final="${t.id}">Ganhou ${esc(t.name)}</button>`).join("")}</div>`:""}</div>`:""}
-  <div class="card board" style="--bh:${r.length>6?40:52}px">${r.map(x=>`<div><div class="bar"><div class="pos">${x.pos}.º</div><div class="track"><div class="fill" style="width:${Math.max(4,x.p/max*100)}%;background:${col(x.t.color)}"></div><span>${esc(x.t.name)}</span></div><div class="pts">${x.p}</div></div>
+  <div class="card board" style="--bh:${r.length>6?40:52}px">${r.map(x=>`<div class="${mt&&x.t.id===mt.id?"mine":""}"><div class="bar"><div class="pos">${x.pos}.º</div><div class="track"><div class="fill" style="width:${Math.max(4,x.p/max*100)}%;background:${col(x.t.color)}"></div><span>${esc(x.t.name)}</span></div><div class="pts">${x.p}</div></div>
   ${isHost?`<div class="bonus mute">Espírito natalício: <button class="sm ghost" data-bonus="${x.t.id}" data-d="-1" aria-label="Tirar ponto de espírito natalício a ${esc(x.t.name)}">−</button><b>${S.bonus[x.t.id]||0}</b><button class="sm ghost" data-bonus="${x.t.id}" data-d="1" aria-label="Dar ponto de espírito natalício a ${esc(x.t.name)}">+</button></div>`:""}</div>`).join("")}</div>
   <div class="card"><h3>Pontos por prova</h3><div class="scroll"><table><thead><tr><th>Prova</th>${S.teams.map(t=>`<th><span class="dot" style="display:inline-block;background:${col(t.color)}"></span> ${esc(t.name)}</th>`).join("")}</tr></thead><tbody>
   ${S.events.map(e=>`<tr><td>${esc(e.name)}</td>${S.teams.map(t=>{const p=evPts(e,t);return `<td>${p===null?"·":p}${S.jokers[t.id]===e.id?" ★":""}</td>`}).join("")}</tr>`).join("")}
@@ -2589,10 +2591,11 @@ function vLogin(){
   if(isHost)return `<div class="card"><h2>Modo anfitrião ativo</h2><p class="mute">Tens acesso a tudo. Este aparelho fica com a sessão iniciada.</p><div class="row"><button data-tab="equipas">Ir para as equipas</button><button class="ghost" id="logout">Terminar sessão</button></div></div>`;
   return `<h2>Entrar como anfitrião</h2><div class="card"><form id="login" style="display:grid;gap:10px"><label>Email<input id="lEmail" type="email" autocomplete="username" required></label><label>Palavra-passe<input id="lPass" type="password" autocomplete="current-password" required></label><button>Entrar</button></form><p class="mute" id="lErr">${CFG?"Só o anfitrião precisa de entrar. Os convidados não precisam de conta.":"A base de dados ainda não está configurada."}</p></div>`;
 }
+const myTeam=()=>!isHost&&myName?S.teams.find(t=>t.members.includes(myName)):null;
 function vEntrar(){
   const ok=myName&&S.players.includes(myName),team=ok&&S.teams.find(t=>t.members.includes(myName)),judge=ok&&S.judge===myName;
-  return `<h2>${team?"A tua equipa":judge?"És o Juiz-Duende!":ok?"Estás inscrito!":"Inscreve-te"}</h2>${judge?`<p class="card">Este ano não jogas numa dupla: és tu que vigias as regras e ajudas a marcar os resultados.</p>`:""}
-  ${team?`<div class="team" style="background:${col(team.color)}"><h2 style="margin:0">${esc(team.name)}</h2><p style="margin:4px 0 0;font-weight:700">${team.members.map(esc).join(" e ")}</p></div><p class="mute">Vê como vai a competição no Placar.</p>`:""}
+  return `<h2>${team?"A tua dupla":judge?"És o Juiz-Duende!":ok?"Estás inscrito!":"Inscreve-te"}</h2>${judge?`<p class="card">Este ano não jogas numa dupla: és tu que vigias as regras e ajudas a marcar os resultados.</p>`:""}
+  ${team?`<div class="team" style="background:${col(team.color)}"><h2 style="margin:0">${esc(team.name)}</h2>${S.teams.length&&ranking().some(x=>x.p)?(()=>{const x=ranking().find(y=>y.t.id===team.id);return `<p style="margin:2px 0 0;font-weight:800;font-size:20px">${x.pos}.º lugar · ${x.p} pontos</p>`})():""}<p style="margin:4px 0 0;font-weight:700">${team.members.map(esc).join(" e ")}</p></div><p class="mute">A classificação atualiza sozinha. Vê todas as duplas no Placar.</p>`:""}
   <div class="card"><form id="join" class="row"><input id="jName" placeholder="O teu nome" autocomplete="given-name" maxlength="30" value="${esc(myName)}" aria-label="O teu nome"><input id="jAge" type="number" inputmode="numeric" min="1" max="110" placeholder="Idade" value="${esc(myAge)}" aria-label="A tua idade" style="flex:0 1 6.5em;width:6.5em" required><button>${myName?"Atualizar":"Entrar"}</button></form>
   <p class="mute">${!room?(CFG?"A ligar…":"As inscrições ainda não estão ligadas. Pede ao anfitrião para escrever o teu nome."):ok?`Inscrito como <b>${esc(myName)}</b>. ${team||judge?"":"Espera pelo sorteio das equipas, que aparece aqui."}`:myName?"Inscrição enviada! O teu nome aparece na lista assim que o anfitrião a confirmar.":"Escreve o nome como a família te conhece."}</p></div>
   ${S.players.length?`<div class="card"><h3>Já inscritos (${S.players.length})</h3><div class="chips">${S.players.map(p=>`<span class="chip" style="padding-right:12px">${esc(p)}</span>`).join("")}</div></div>`:""}<p class="mute" style="text-align:center"><a href="#anfitriao" data-tab="anfitriao" style="color:inherit">Sou o anfitrião</a></p>`;
