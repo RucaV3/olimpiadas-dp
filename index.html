@@ -2607,6 +2607,7 @@ function vShow(){
     <div class="jk"><span>Jóker nesta prova:</span>${S.teams.map(t=>{const on=S.jokers[t.id]===s.e.id,used=S.jokers[t.id]&&!on;return `<button class="sm ${on?"gold":"ghost"}" data-jk="${t.id}" data-ev="${s.e.id}" ${used?"disabled":""}>${esc(t.name)}${on?" ×2":""}</button>`}).join("")}</div></div>
     <div class="side">${pic(s.e)?`<div class="pic">${pic(s.e)}</div>`:""}${KNOWN[s.e.name]?.semTempo?"":`<div class="timer"><div id="clock" class="clock ${tm.left<=10?"hot":""}">${tfmt()}</div><div class="row" style="justify-content:center"><button class="gold" id="tgo">${tm.run?"Pausa":tm.left>0&&tm.left<60?"Continuar":"Começar"}</button><button class="ghost" id="treset">Repor</button></div></div>`}</div></div>`}
   if(s.k==="res"){const r=S.results[s.e.id]||{},n=Object.keys(r).length;lab=`Prova ${s.n+1} de ${N}`;h=`<div class="sc"><p class="kick">${esc(s.e.name)}</p><h1 class="mid">Toca nas duplas pela ordem em que ficaram</h1><p class="lead sm">${n} de ${S.teams.length} marcadas. Toca outra vez para tirar.${n?` <button class="sm ghost" data-clr="${s.e.id}">Limpar</button>`:""}</p>
+    ${n&&n<S.teams.length?(()=>{const u=Math.max(...Object.values(r)),q=S.teams.filter(t=>r[t.id]===u).map(t=>esc(t.name)).join(" e ");return `<p><button class="${empate?"gold":"ghost"}" id="empate" aria-pressed="${empate}">${empate?`Toca na dupla que empatou com ${q} (${u}.º)`:`Empate com ${q} (${u}.º)`}</button></p>`})():""}
     <div class="sgrid">${S.teams.map(t=>`<button class="steam pick ${r[t.id]?"on":""}" data-order="${t.id}" data-ev="${s.e.id}" style="background:${col(t.color)}">${r[t.id]?`<em>${r[t.id]}.º</em>`:""}<b>${esc(t.name)}${S.jokers[t.id]===s.e.id?" ★":""}</b><span>${t.members.map(esc).join(" e ")}</span></button>`).join("")}</div></div>`}
   if(s.k==="board"){lab=`Prova ${s.n+1} de ${N}`;const a=rankUpto(s.n),b=rankUpto(s.n+1),ia={},max=Math.max(1,...b.map(x=>x.p)),key="b"+s.e.id+JSON.stringify(b.map(x=>x.p)),anim=key!==animKey&&!matchMedia("(prefers-reduced-motion: reduce)").matches;a.forEach((x,i)=>ia[x.t.id]=i);const pa={};a.forEach(x=>pa[x.t.id]=x.p);animKey=key;const n=b.length;
     h=`<div class="sc"><p class="kick">Classificação depois de ${esc(s.e.name)}</p><div class="race" style="--n:${n}">${b.map((x,i)=>{const from=anim?ia[x.t.id]:i,g=x.p-pa[x.t.id];return `<div class="rrow" data-to="${i*100/n}" data-w="${Math.max(4,x.p/max*100)}" style="top:${from*100/n}%"><span class="rpos">${x.pos}.º</span><div class="rtrack"><div class="rfill" style="background:${col(x.t.color)};width:${anim?Math.max(4,pa[x.t.id]/max*100):Math.max(4,x.p/max*100)}%"></div><span class="rname">${esc(x.t.name)}${who(x.t)}</span></div><span class="rpts" data-from="${anim?pa[x.t.id]:x.p}" data-to="${x.p}">${anim?pa[x.t.id]:x.p}</span><span class="gain">${g?"+"+g:""}</span></div>`}).join("")}</div></div>`;
@@ -2617,8 +2618,11 @@ function vShow(){
     h=`<div class="sc"><p class="kick">${S.final?"Taça DP":"Classificação final"}</p><h1 class="big">${p[0]?esc(p[0].name):""}</h1><p class="lead">${p[0]?p[0].members.map(esc).join(" e "):""}</p><div class="podium">${[1,0,2].filter(i=>p[i]).map(i=>`<div class="pod p${i+1}"><b>${esc(p[i].name)}</b><div class="blk" style="background:${col(p[i].color)}">${i+1}.º</div></div>`).join("")}</div>${S.final?"":`<p class="lead sm">Ainda não está marcada a vencedora da final.</p>`}</div><div class="conf" aria-hidden="true">${Array.from({length:40},(_,i)=>`<i style="left:${(i*37)%100}%;animation-delay:${(i%10)*.3}s;background:${["#e0a526","#c8202f","#fff","#1d7a45"][i%4]}"></i>`).join("")}</div>`}
   return `<div class="stop"><span>${lab}</span><span>${si+1} / ${st.length}</span><button class="sm ghost" id="sexit">Sair</button></div><div class="sbody">${h}</div><div class="sfoot"><button class="ghost" id="sprev" ${si===0?"disabled":""}>Anterior</button><button class="gold" id="snext" ${si>=st.length-1?"disabled":""}>Seguinte</button></div>`;
 }
+// Empate: a próxima dupla tocada fica no último lugar marcado. Dois 1.os ocupam o 1.º e o 2.º, por isso a seguir vem o 3.º.
+let empate=false;
+function livre(r){const oc=new Set(),n={};Object.values(r).forEach(p=>{n[p]=(n[p]||0)+1});for(const p in n)for(let i=0;i<n[p];i++)oc.add(+p+i);let k=1;while(oc.has(k))k++;return k}
 function renderShow(){if(!showOn)return;$("show").innerHTML=vShow()}
-function go(d){const n=steps().length;const ni=Math.max(0,Math.min(n-1,si+d));if(ni===si)return;si=ni;resetTimer();try{localStorage.setItem("olimp-si",si)}catch(e){}renderShow()}
+function go(d){const n=steps().length;const ni=Math.max(0,Math.min(n-1,si+d));if(ni===si)return;si=ni;empate=false;resetTimer();try{localStorage.setItem("olimp-si",si)}catch(e){}renderShow()}
 
 function vLogin(){
   if(isHost)return `<div class="card"><h2>Modo anfitrião ativo</h2><p class="mute">Tens acesso a tudo. Este aparelho fica com a sessão iniciada.</p><div class="row"><button data-tab="equipas">Ir para as equipas</button><button class="ghost" id="logout">Terminar sessão</button></div></div>`;
@@ -2726,7 +2730,8 @@ document.addEventListener("click",e=>{
   if(b.id==="sprev"){go(-1);return}
   if(b.id==="tgo"){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(x){}if(tm.run){tm.run=false;clearInterval(tm.int);tick.last=0;tm.left=(tm.end-performance.now())/1000}else{if(tm.left<=0)tm.left=60;tm.run=true;tm.end=performance.now()+tm.left*1000;tm.int=setInterval(tick,100)}tick();return}
   if(b.id==="treset"){resetTimer();renderShow();return}
-  if(d.order){change(()=>{const r=S.results[d.ev]||(S.results[d.ev]={});if(r[d.order])delete r[d.order];else{const used=new Set(Object.values(r));let k=1;while(used.has(k))k++;r[d.order]=k}});return}
+  if(d.order){change(()=>{const r=S.results[d.ev]||(S.results[d.ev]={});if(r[d.order])delete r[d.order];else r[d.order]=empate?Math.max(...Object.values(r)):livre(r);empate=false});return}
+  if(b.id==="empate"){empate=!empate;renderShow();return}
   if(d.go){tab=d.go;render();return}
   if(b.id==="undo"){const s=undoStack.pop();if(s){S=JSON.parse(s);save();render()}$("toast").hidden=true;return}
   if(d.delp){const p=S.players[+d.delp];change(()=>{S.players.splice(+d.delp,1);(S.kicked=S.kicked||[]).push(p);S.teams.forEach(t=>t.members=t.members.filter(m=>m!==p))},`${p} removido`);return}
@@ -2735,7 +2740,7 @@ document.addEventListener("click",e=>{
   if(b.id==="reset"){if(confirmKey!=="reset"){confirmKey="reset";render();return}confirmKey=null;change(()=>{S.players=[];S.teams=[];S.results={};S.bonus={}},"Tudo apagado");return}
   if(d.bonus){change(()=>{S.bonus[d.bonus]=(S.bonus[d.bonus]||0)+(+d.d)});return}
   if(d.res){change(()=>{const r=S.results[d.res]||(S.results[d.res]={});r[d.team]=r[d.team]===+d.p?undefined:+d.p;if(r[d.team]===undefined)delete r[d.team]});return}
-  if(d.clr){change(()=>{delete S.results[d.clr]},"Resultados limpos");return}
+  if(d.clr){empate=false;change(()=>{delete S.results[d.clr]},"Resultados limpos");return}
   if(d.up){const i=+d.up;change(()=>{const ev=S.events;[ev[i-1],ev[i]]=[ev[i],ev[i-1]];S.sample=false});return}
   if(d.edit){if(editing===d.edit){const inp=document.querySelector(`[data-ename="${d.edit}"]`);const v=inp&&inp.value.trim(),ru=document.querySelector(`[data-erules="${d.edit}"]`).value.trim(),ma=document.querySelector(`[data-emat="${d.edit}"]`).value.trim();editing=null;if(v)change(()=>{const ev=S.events.find(x=>x.id===d.edit);ev.name=v;ev.rules=ru;ev.mat=ma;S.sample=false});else render()}else{editing=d.edit;render();const inp=document.querySelector(`[data-ename="${d.edit}"]`);inp&&inp.focus()}return}
   if(d.jk){change(()=>{if(S.jokers[d.jk]===d.ev)delete S.jokers[d.jk];else S.jokers[d.jk]=d.ev});return}
