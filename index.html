@@ -2516,6 +2516,10 @@ function vEquipas(){
   <button class="gold" id="draw" style="align-self:end" ${S.players.length<2?"disabled":""}>${confirmKey==="draw"?"Sim, sortear de novo":S.teams.length?"Sortear de novo":"Sortear equipas"}</button></div>
   ${confirmKey==="draw"&&hasRes?'<p class="mute">Atenção: já há resultados. Um novo sorteio apaga os pontos. Carrega outra vez para confirmar.</p>':""}
   ${S.players.length<2?'<p class="mute">Adiciona pelo menos dois participantes.</p>':S.mode!=="n"?`<p class="mute">${Math.floor(S.players.length/2)} duplas${S.players.length%2?" e uma pessoa fica de Juiz-Duende, porque o número é ímpar":""}.${S.mode==="mistos"?` Ordena por idade, parte em metade mais nova e metade mais velha e junta ao calhas uma pessoa de cada metade.${S.players.some(p=>ageOf(p)==null)?` <b>Falta a idade de ${S.players.filter(p=>ageOf(p)==null).map(esc).join(", ")}.</b>`:""}`:""}</p>`:""}</div>
+  <h2>Criar equipa à mão</h2>
+  <div class="card"><form id="addT" class="row"><input id="tNome" data-nova="nome" placeholder="Nome da equipa (opcional)" autocomplete="off" maxlength="30" value="${esc(nova.nome)}" aria-label="Nome da equipa nova"><input id="tA" data-nova="a" list="gente" placeholder="1.ª pessoa" autocomplete="off" maxlength="30" value="${esc(nova.a)}" aria-label="Primeira pessoa"><input id="tB" data-nova="b" list="gente" placeholder="2.ª pessoa" autocomplete="off" maxlength="30" value="${esc(nova.b)}" aria-label="Segunda pessoa"><button>Criar equipa</button></form>
+  <datalist id="gente">${S.players.map(p=>{const t=S.teams.find(t=>t.members.includes(p));return `<option value="${esc(p)}">${t?esc(t.name):S.judge===p?"Juiz-Duende":"sem equipa"}</option>`}).join("")}</datalist>
+  <p class="mute">Escolhe da lista ou escreve um nome novo. Quem já estiver noutra equipa passa para esta. Os pontos das outras equipas ficam como estão.</p></div>
   ${S.teams.length?`<h2>Equipas</h2>${S.judge?`<p class="card"><b>Juiz-Duende:</b> ${esc(S.judge)}</p>`:""}<div class="teams">${S.teams.map(t=>`<div class="team" style="background:${col(t.color)}"><input data-tname="${t.id}" value="${esc(t.name)}" aria-label="Nome da equipa"><ul>${t.members.map(m=>`<li>${esc(m)}<select data-move="${esc(m)}" aria-label="Mudar ${esc(m)} de equipa">${S.teams.map(o=>`<option value="${o.id}" ${o.id===t.id?"selected":""}>${esc(o.name)}</option>`).join("")}</select></li>`).join("")||'<li>Sem ninguém</li>'}</ul></div>`).join("")}</div><p class="mute">Podes mudar o nome de uma equipa ou trocar alguém de equipa à mão.</p>`:""}
   ${S.teams.length?`<div class="card"><button class="ghost" id="reset">${confirmKey==="reset"?"Sim, apagar tudo":"Recomeçar do zero"}</button> ${confirmKey==="reset"?'<span class="mute">Apaga participantes, equipas e resultados. As provas ficam.</span>':""}</div>`:""}`;
 }
@@ -2691,6 +2695,21 @@ function draw(){
   S.results={};S.bonus={};S.jokers={};S.tb={};S.final=null;
 }
 
+// Equipa feita à mão: não mexe em pontos, Jókers nem resultados das outras.
+let nova={nome:"",a:"",b:""};
+const igual=(a,b)=>a.localeCompare(b,"pt",{sensitivity:"base"})===0;
+function criarEquipa(nome,pessoas){
+  const usada=new Set(S.teams.map(t=>t.color)),livre=POOL.filter(q=>!usada.has(q[1])&&!S.teams.some(t=>igual(t.name,q[0]))),q=livre[0]||[`Equipa ${S.teams.length+1}`,POOL[S.teams.length%POOL.length][1]];
+  S.ages=S.ages||{};
+  const members=[];pessoas.forEach(x=>{const m=x.match(/^(.*?)[\s:]+(\d{1,3})$/),n=m?m[1].trim():x,ja=S.players.find(p=>igual(p,n))||n;if(!ja||members.includes(ja))return;if(!S.players.includes(ja))S.players.push(ja);if(m&&+m[2]>0&&+m[2]<120)S.ages[ja]=+m[2];members.push(ja)});
+  S.kicked=(S.kicked||[]).filter(k=>!members.includes(k));if(members.includes(S.judge))S.judge=null;
+  const antes=S.teams.filter(t=>t.members.length);S.teams.forEach(t=>t.members=t.members.filter(m=>!members.includes(m)));
+  // Uma equipa que ficou vazia só sai se não tiver nada marcado.
+  const marcada=t=>Object.values(S.results).some(r=>r[t.id])||S.bonus[t.id]||S.tb[t.id]||S.jokers[t.id]||S.final===t.id;
+  S.teams=S.teams.filter(t=>t.members.length||!antes.includes(t)||marcada(t));
+  S.teams.push({id:uid(),name:nome||q[0],color:q[1],members});
+}
+document.addEventListener("input",e=>{const k=e.target.dataset.nova;if(k)nova[k]=e.target.value});
 document.addEventListener("click",e=>{
   const lk=e.target.closest("a[data-tab]");if(lk){e.preventDefault();tab=lk.dataset.tab;render();history.replaceState(null,"","#"+tab);return}
   const b=e.target.closest("button");if(!b||!ready&&!b.id)return;const d=b.dataset;
@@ -2729,6 +2748,7 @@ document.addEventListener("submit",e=>{
   if(e.target.id==="login"){if(!fbApi){return}$("lErr").textContent="A entrar…";const lt=setTimeout(()=>{const el=$("lErr");if(el)el.textContent="Está a demorar. Verifica a ligação à internet e tenta outra vez."},15000);fbApi.login($("lEmail").value.trim(),$("lPass").value).then(()=>{clearTimeout(lt);document.activeElement&&document.activeElement.blur();tab="equipas";history.replaceState(null,"","#equipas");render()}).catch(x=>{clearTimeout(lt);const c=(x&&x.code)||"";const el=$("lErr");if(el)el.textContent=/invalid|wrong|not-found|credential/.test(c)?"Email ou palavra-passe errados.":/too-many/.test(c)?"Demasiadas tentativas. Espera um bocado e tenta outra vez.":/network/.test(c)?"Sem ligação à internet.":"Não deu para entrar ("+c+")."});return}
   if(e.target.id==="join"){const v=$("jName").value.trim().slice(0,30);if(!v)return;myName=v;myAge=String(parseInt($("jAge").value)||"");try{localStorage.setItem("olimp-nome",v);localStorage.setItem("olimp-idade",myAge)}catch(x){}if(room)try{room.presence({olimpName:v,olimpAge:+myAge||null})}catch(x){}render();return}
   if(e.target.id==="addP"){const items=$("pName").value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s:]+(\d{1,3})$/);return m?[m[1].trim(),+m[2]]:[x,null]}).filter(x=>x[0]);if(!items.length)return;const names=items.map(x=>x[0]);change(()=>{S.ages=S.ages||{};items.forEach(([n,a])=>{if(!S.players.includes(n))S.players.push(n);if(a)S.ages[n]=a});S.kicked=(S.kicked||[]).filter(k=>!names.includes(k))});$("pName").focus()}
+  if(e.target.id==="addT"){const nome=$("tNome").value.trim(),ps=[$("tA").value.trim(),$("tB").value.trim()];if(!ps[0]||!ps[1]||igual(ps[0],ps[1])){toast2("Escolhe duas pessoas diferentes");return}nova={nome:"",a:"",b:""};change(()=>criarEquipa(nome,ps),"Equipa criada!");return}
   if(e.target.id==="addE"){const v=$("eName").value.trim();if(!v)return;change(()=>{S.events.push({id:uid(),name:v,joker:false});S.sample=false});$("eName").focus()}
 });
 document.addEventListener("change",e=>{
