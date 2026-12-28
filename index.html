@@ -2467,11 +2467,13 @@ if(JOGO){
   try{if(chave)localStorage.setItem("olimp-chave"+NS,chave);else chave=localStorage.getItem("olimp-chave"+NS)||""}catch(e){}
 }
 if(JOGO)addEventListener("hashchange",()=>{if(location.hash.startsWith("#dono="))location.reload()});
+// Depois de criar um jogo, o anfitrião só avança quando guardar o link: é a única forma de o recuperar.
+let porGuardar=false,guardou=false;try{porGuardar=!!JOGO&&!!localStorage.getItem("olimp-porguardar"+NS)}catch(e){}
 const codigo=n=>{const a="abcdefghijkmnpqrstuvwxyz23456789";return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>a[x%32]).join("")};
 const meusJogos=()=>{try{return Object.keys(localStorage).filter(k=>/^olimp-chave-[a-z0-9]{12}$/.test(k)).map(k=>k.slice(12))}catch(e){return []}};
 const CFG=window.OLIMP_FIREBASE||null;
 const GTABS=[["entrar","Inscrição"],["placar","Placar"],["material","Material"]];
-const tabs=()=>NOVO||falta?[]:isHost?TABS:GTABS;
+const tabs=()=>NOVO||falta||isHost&&porGuardar?[]:isHost?TABS:GTABS;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:"#777";
 const $=id=>document.getElementById(id);
@@ -2489,13 +2491,14 @@ function ranking(){
 function evPts(e,t){const r=(S.results[e.id]||{})[t.id];return r?(S.points[r-1]||0)*(S.jokers[t.id]===e.id?2:1):null}
 
 function nav(){$("nav").innerHTML=tabs().map(([k,l])=>`<button data-tab="${k}" aria-current="${tab===k}">${l}</button>`).join("");status()}
-function presBtn(){const b=$("present");if(b)b.hidden=!isHost||!ready||falta}
+function presBtn(){const b=$("present");if(b)b.hidden=!isHost||!ready||falta||porGuardar}
 function status(){presBtn();const s=$("st");if(s)s.textContent=!ready||NOVO||falta?"":db?(isHost?(pending||saveT?"a guardar…":"guardado"):"ao vivo"):"guardado neste aparelho"}
 
 function render(){
   nav();
   if(NOVO||falta){$("app").innerHTML=NOVO?vNovo():vFalta();return}
   if(!ready){$("app").innerHTML=`<p class="empty">A carregar…</p>`;return}
+  if(isHost&&porGuardar){$("app").innerHTML=vGuardar();return}
   if(!isHost&&tab!=="anfitriao"&&!GTABS.some(t=>t[0]===tab))tab="entrar";
   if(isHost&&tab==="entrar"&&location.hash!=="#entrar")tab="placar";
   $("app").innerHTML=({placar:vPlacar,equipas:vEquipas,provas:vProvas,resultados:vResultados,material:vMaterial,entrar:vEntrar,anfitriao:vLogin})[tab]();
@@ -2506,7 +2509,11 @@ const linkNovo=t=>`<a href="?novo" style="color:inherit">${t}</a>`;
 function vFalta(){return `<div class="card empty"><h2>Este jogo não existe</h2><p>Confirma o link com quem to enviou.</p><p>${linkNovo("Criar um jogo novo")}</p></div>`}
 function vNovo(){const l=meusJogos();return `<h2>Faz as tuas Olimpíadas</h2><div class="card"><p style="margin-top:0">Cria um jogo só para o teu grupo, com as tuas equipas e os teus pontos. Já traz as provas, as regras e a lista de material.</p><button class="gold" id="criar">Criar o meu jogo</button><p class="mute" id="cErr">Não precisas de conta. Ficas tu como anfitrião.</p></div>
   ${l.length?`<div class="card"><h3>Os teus jogos neste aparelho</h3>${l.map((j,i)=>`<p style="margin:6px 0"><a href="?jogo=${j}#equipas" style="color:inherit">Abrir o jogo ${l.length>1?i+1:""}</a></p>`).join("")}</div>`:""}`}
-function vPartilha(){return JOGO?`<div class="card"><h3>Guarda o teu link de anfitrião</h3><p class="mute">Com ele abres este jogo como anfitrião noutro telemóvel ou computador. Se o perderes, não há forma de o recuperar. Não o envies aos convidados: quem o tiver pode mudar tudo.</p><button class="gold" id="copyDono">Copiar link de anfitrião</button></div>`
+function vGuardar(){return `<h2>Guarda o teu jogo</h2><div class="card"><p style="margin-top:0"><b>Este link é a chave do teu jogo.</b> Envia-o para ti próprio, por mensagem ou email. Com ele, voltas a entrar em qualquer telemóvel ou computador.</p>
+  <div class="row">${navigator.share?`<button class="gold" id="shareDono">Enviar para mim</button>`:""}<button class="${navigator.share?"ghost":"gold"}" id="copyDono">Copiar link de anfitrião</button></div>
+  <p class="mute">Não o envies aos convidados: quem o tiver pode mudar tudo. Para eles há outro link, no passo seguinte.</p>
+  <button id="guardei" ${guardou?"":"disabled"}>Já guardei, continuar</button></div>`}
+function vPartilha(){return JOGO?`<div class="card"><h3>Guarda o teu link de anfitrião</h3><p class="mute">Com ele abres este jogo como anfitrião noutro telemóvel ou computador. Se o perderes, não há forma de o recuperar. Não o envies aos convidados: quem o tiver pode mudar tudo.</p><div class="row">${navigator.share?`<button class="gold" id="shareDono">Enviar para mim</button>`:""}<button class="${navigator.share?"ghost":"gold"}" id="copyDono">Copiar link de anfitrião</button></div></div>`
   :`<div class="card"><h3>Outros grupos</h3><p class="mute">Envia este link a quem quiser fazer as suas Olimpíadas. Cada grupo fica com as suas equipas e os seus pontos, sem mexer nos vossos.</p><button class="ghost" id="copyNovo">Copiar link para outros grupos</button></div>`}
 
 function vPlacar(){
@@ -2793,7 +2800,9 @@ document.addEventListener("click",e=>{
   if(b.id==="bigqr"){$("big").hidden=false;$("bigq").innerHTML=qrSvg();return}
   if(b.id==="closebig"){$("big").hidden=true;return}
   if(b.id==="criar"){criar(b);return}
-  if(b.id==="copyDono"||b.id==="copyNovo"){const x=b.id==="copyNovo"?BASE+"?novo":JOIN+"#dono="+chave;navigator.clipboard.writeText(x).then(()=>toast2("Link copiado"),()=>toast2(x));return}
+  if(b.id==="shareDono"){navigator.share({title:"Olimpíadas do Natal",text:"O meu link de anfitrião das Olimpíadas do Natal (não partilhar):",url:JOIN+"#dono="+chave}).then(()=>{guardou=true;if(porGuardar)render()}).catch(()=>{});return}
+  if(b.id==="guardei"){porGuardar=false;try{localStorage.removeItem("olimp-porguardar"+NS)}catch(x){}tab="equipas";render();return}
+  if(b.id==="copyDono"||b.id==="copyNovo"){const x=b.id==="copyNovo"?BASE+"?novo":JOIN+"#dono="+chave;navigator.clipboard.writeText(x).then(()=>{toast2(b.id==="copyDono"?"Link copiado. Cola-o numa mensagem para ti":"Link copiado");if(b.id==="copyDono"&&porGuardar){guardou=true;render()}},()=>toast2(x));return}
   if(b.id==="copy"){navigator.clipboard.writeText(JOIN).then(()=>toast2("Link copiado"),()=>toast2(JOIN));return}
   if(b.id==="matCopy"){const x=matTexto();navigator.clipboard.writeText(x).then(()=>toast2("Lista copiada"),()=>toast2("Não consegui copiar a lista"));return}
   if(d.nofoto){delete fotos[d.nofoto];saveFoto(d.nofoto,null);render();return}
@@ -2863,7 +2872,8 @@ async function criar(b){
     await D.set(D.ref(fdb,"chaves/"+j),k);
     await D.set(D.ref(fdb,`jogos/${j}/donos/${u.uid}`),k);
     await D.set(D.ref(fdb,`jogos/${j}/json`),JSON.stringify(fresh()));
-    clearTimeout(lento);try{localStorage.setItem("olimp-chave-"+j,k)}catch(e){}
+    clearTimeout(lento);try{localStorage.setItem("olimp-chave-"+j,k);localStorage.setItem("olimp-porguardar-"+j,"1")}catch(e){}
+    try{navigator.storage.persist().catch(()=>{})}catch(e){}
     location.replace(BASE+"?jogo="+j+"#dono="+k);
   }catch(x){console.error(x);clearTimeout(lento);err("Não deu para criar o jogo. Tenta outra vez daqui a pouco.")}
 }
