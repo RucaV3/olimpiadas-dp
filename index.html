@@ -74,6 +74,11 @@ th:first-child,td:first-child{text-align:left;white-space:normal;min-width:9em}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:8px}
 label{font-weight:700;font-size:14px;display:grid;gap:4px}
 .status{font-size:13px;opacity:.8}.status:not(:empty)::before{content:"· "}
+.mat{list-style:none;margin:0;padding:0}.mat li+li{border-top:1px solid var(--line)}
+.mat label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;font-size:16px;cursor:pointer}
+.mat input{width:24px;height:24px;min-height:0;margin:0;accent-color:var(--pine)}.mat .mute{display:block;font-weight:400}.mat .q{color:var(--red);font-weight:800}
+:root[data-theme=dark] .mat .q{color:var(--gold)}@media(prefers-color-scheme:dark){.mat .q{color:var(--gold)}}
+.mat input:checked+span{opacity:.55;text-decoration:line-through}
 .empty{text-align:center;padding:30px 10px;color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;display:flex;gap:10px;align-items:center;z-index:9}
 .toast[hidden]{display:none}.toast button{min-height:36px;background:var(--gold);color:#2a1d00}
@@ -2450,12 +2455,12 @@ const fresh=()=>({v:1,plano:PLANO,players:[],mode:"mistos",ages:{},judge:null,jo
 let S=fresh(),tab="placar",ready=false,db=null,docRef=null,lastSaved="",undoStack=[],saveT=null,pending=null,editing=null,confirmKey=null,isHost=false,room=null,fbUser=null,fbApi=null,insMine=false,peers=[],peerAge={},myName="",myAge="";
 const JOIN=location.href.split("#")[0];
 const CFG=window.OLIMP_FIREBASE||null;
-const GTABS=[["entrar","Inscrição"],["placar","Placar"]];
+const GTABS=[["entrar","Inscrição"],["placar","Placar"],["material","Material"]];
 const tabs=()=>isHost?TABS:GTABS;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:"#777";
 const $=id=>document.getElementById(id);
-const TABS=[["placar","Placar"],["equipas","Equipas"],["provas","Provas"],["resultados","Resultados"]];
+const TABS=[["placar","Placar"],["equipas","Equipas"],["provas","Provas"],["resultados","Resultados"],["material","Material"]];
 
 function teamPts(t){
   let p=0,firsts=0;
@@ -2477,7 +2482,7 @@ function render(){
   if(!ready){$("app").innerHTML=`<p class="empty">A carregar…</p>`;return}
   if(!isHost&&tab!=="anfitriao"&&!GTABS.some(t=>t[0]===tab))tab="entrar";
   if(isHost&&tab==="entrar"&&location.hash!=="#entrar")tab="placar";
-  $("app").innerHTML=({placar:vPlacar,equipas:vEquipas,provas:vProvas,resultados:vResultados,entrar:vEntrar,anfitriao:vLogin})[tab]();
+  $("app").innerHTML=({placar:vPlacar,equipas:vEquipas,provas:vProvas,resultados:vResultados,material:vMaterial,entrar:vEntrar,anfitriao:vLogin})[tab]();
   qr();renderShow();
 }
 
@@ -2555,6 +2560,48 @@ const KNOWN={
 "Balão no copo":{r:"Preparar: 6 copos na mesa e um balão vazio para cada pessoa.\nJogar: enche o balão dentro de um copo até ficar preso. Levanta o copo pelo balão, encaixa-o noutro copo e larga o ar. Repete. Aos 30 segundos, joga o colega.\nSe o copo cair: tenta outra vez. Não vale tocar nos copos.\nGanha: quem encaixar mais copos em 1 minuto.\nQuem joga: todas as duplas ao mesmo tempo, ou em 2 grupos.",m:"1 balão por pessoa, 6 copos por dupla"},
 "Atira ao balde":{r:"Preparar: 3 baldes em fila, cada um mais longe da linha. Valem 1, 2 e 3 pontos.\nJogar: atrás da linha, cada pessoa atira 3 bolas.\nSe a bola ficar fora: vale 0.\nGanha: a dupla com mais pontos. Se empatarem, repetem.",m:"3 baldes, 6 bolas de Natal de plástico ou meias enroladas, fita para a linha"},
 "Jogo do galo":{r:"Preparar: um tabuleiro de 3 por 3 casas, feito com fita. Cada dupla tem 3 copos da sua cor.\nJogar: as duas duplas ao mesmo tempo. Um corre, põe um copo numa casa vazia, volta e toca no colega, que faz o mesmo.\nSe os 6 copos já estiverem postos: em cada corrida, muda um copo teu para uma casa vazia.\nGanha: a primeira dupla com 3 copos em linha.",m:"3 copos vermelhos, 3 copos azuis, fita"}};
+// Lista de material de todos os jogos. g = duplas a jogar ao mesmo tempo, p = pessoas.
+// As quantidades têm de bater certo com o "m" de cada jogo em KNOWN. O material passa de um jogo para o outro,
+// por isso conta o jogo que precisa de mais. Só os balões se somam.
+const MATERIAL={
+"Apaga as velas":()=>({velas:15,isqueiro:1}),
+"Blow & Go":(g,p)=>({pingpong:2,rolos:12,palhinhas:p}),
+"Língua-da-sogra":(g,p)=>({linguas:p,copos:6*g,algodao:6*g}),
+"Pêndulo do Pai Natal":()=>({meias:2,laranjas:2,copos:12}),
+"Roll the paper":()=>({papel:2,copos:2}),
+"Cascos de rena":g=>({copos:2*g,pratos:g,marshmallows:15*g}),
+"Copos da tua cor":()=>({baloes:2,copos:12}),
+"Palhinha e ping pong":(g,p)=>({palhinhas:p,pratos:g,tacas:g,pingpong:5*g}),
+"Bengalas no copo":()=>({bengalas:10,copos:2,fios:2}),
+"Balão no copo":(g,p)=>({baloes:p,copos:6*g}),
+"Atira ao balde":()=>({baldes:3,bolas:6,fita:1}),
+"Jogo do galo":()=>({copos:6,fita:1})};
+const ARTIGOS=[
+["Para comprar",[["copos","copos de plástico","metade vermelhos, metade azuis"],["palhinhas","palhinhas","1 por pessoa"],["linguas","línguas-da-sogra","1 por pessoa"],["baloes","balões","compra alguns a mais, porque rebentam"],["pingpong","bolas de ping pong","número aproximado, 5 por dupla"],["bengalas","bengalas de açúcar"],["marshmallows","marshmallows","número aproximado; também dá com bolas de algodão"],["algodao","bolas de algodão"],["velas","velas de chá"]]],
+["Para procurar em casa",[["rolos","rolos de papel higiénico vazios","começa a guardá-los com tempo"],["papel","rolos de papel higiénico cheios"],["pratos","pratos"],["tacas","taças"],["meias","meias compridas"],["laranjas","laranjas"],["fios","fios","cerca de 1 metro cada"],["fita","rolo de fita-cola","para a linha e o tabuleiro no chão"],["baldes","baldes"],["bolas","bolas de Natal de plástico","ou meias enroladas"],["isqueiro","isqueiro","acende um adulto"]]]];
+let mat={d:0,grupos:2,ok:{}};try{mat=Object.assign(mat,JSON.parse(localStorage.getItem("olimp-material")||"{}"))}catch(e){}
+function saveMat(){try{localStorage.setItem("olimp-material",JSON.stringify(mat))}catch(e){}}
+function material(){
+  const d=mat.d||Math.max(2,S.teams.length||10),g=Math.max(2,Math.ceil(d/mat.grupos)),p=Math.max(2*d,d===S.teams.length?S.teams.reduce((a,t)=>a+t.members.length,0):0);
+  const q={},uso={},outras=[];
+  [...S.events,{name:"Atira ao balde",fase:"desempate"},{name:"Jogo do galo",fase:"final"}].forEach(e=>{
+    const f=MATERIAL[e.name];
+    // Prova nova ou com o material mudado pelo anfitrião: vale o texto que ele escreveu.
+    if(!f||e.mat!==undefined&&e.mat!==KNOWN[e.name].m){const m=info(e).m;outras.push([e.name,m||"sem material escrito"]);return}
+    for(const [k,n] of Object.entries(f(g,p))){q[k]=k==="baloes"?(q[k]||0)+n:Math.max(q[k]||0,n);(uso[k]=uso[k]||[]).push(e.name+(e.fase?` (${e.fase})`:""))}
+  });
+  return {d,p,q,uso,outras,grupos:ARTIGOS.map(([t,l])=>[t,l.filter(([k])=>q[k])]).filter(x=>x[1].length)};
+}
+function matTexto(){const m=material();return [`Material das Olimpíadas (${m.d} duplas, ${m.p} pessoas)`,...m.grupos.map(([t,l])=>`\n${t}:\n`+l.map(([k,n,o])=>`- ${m.q[k]} ${n}${o?` (${o})`:""}`).join("\n")),...(m.outras.length?["\nOutras provas:\n"+m.outras.map(([n,x])=>`- ${n}: ${x}`).join("\n")]:[])].join("\n")}
+function vMaterial(){
+  const m=material(),li=(k,h)=>`<li><label><input type="checkbox" data-mat="${esc(k)}" ${mat.ok[k]?"checked":""}><span>${h}</span></label></li>`;
+  return `<h2>Lista de material</h2><div class="card"><div class="grid2"><label>Quantas duplas<select id="matD">${Array.from({length:Math.max(20,m.d)-1},(_,i)=>i+2).map(n=>`<option value="${n}" ${n===m.d?"selected":""}>${n} duplas</option>`).join("")}</select></label>
+  <label>Jogos de todos<select id="matG"><option value="2" ${mat.grupos===2?"selected":""}>Em 2 grupos</option><option value="1" ${mat.grupos===1?"selected":""}>Todas ao mesmo tempo</option></select></label></div>
+  <p class="mute">Chega para todos os jogos, com o desempate e a final. O material passa de um jogo para o outro.</p><button class="ghost" id="matCopy">Copiar lista</button></div>
+  ${m.grupos.map(([t,l])=>`<div class="card"><h3>${t}</h3><ul class="mat">${l.map(([k,n,o])=>li(k,`<span class="q">${m.q[k]}</span> <b>${n}</b>${o?`<span class="mute">${o[0].toUpperCase()+o.slice(1)}</span>`:""}<span class="mute">Para: ${m.uso[k].map(esc).join(", ")}</span>`)).join("")}</ul></div>`).join("")}
+  ${m.outras.length?`<div class="card"><h3>Outras provas</h3><ul class="mat">${m.outras.map(([n,x])=>li("prova:"+n,`<b>${esc(n)}</b><span class="mute">${esc(x)}</span>`)).join("")}</ul></div>`:""}
+  <p class="mute">Os vistos ficam guardados só neste aparelho.</p>`;
+}
 const CUP=(x,y,c="#c8202f",w=22,h=28)=>`<path d="M${x} ${y}h${w}l-3 ${h}h-${w-6}z" fill="${c}" stroke="#7a1019" stroke-width="1.5"/>`;
 const CUPD=(x,y,c="#c8202f",w=22,h=28)=>`<path d="M${x+3} ${y}h${w-6}l3 ${h}h-${w}z" fill="${c}" stroke="#7a1019" stroke-width="1.5"/>`;
 const CANE=(x,y,h=40,k=1)=>{const d=`M${x} ${y+h}V${y+8}q0-8 ${8*k}-8t${8*k} 8v3`;return `<path d="${d}" stroke="#c8202f" stroke-width="6" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#fff" stroke-width="4.5" stroke-dasharray="5 5" fill="none"/>`};
@@ -2722,6 +2769,7 @@ document.addEventListener("click",e=>{
   if(b.id==="bigqr"){$("big").hidden=false;$("bigq").innerHTML=qrSvg();return}
   if(b.id==="closebig"){$("big").hidden=true;return}
   if(b.id==="copy"){navigator.clipboard.writeText(JOIN).then(()=>toast2("Link copiado"),()=>toast2(JOIN));return}
+  if(b.id==="matCopy"){const x=matTexto();navigator.clipboard.writeText(x).then(()=>toast2("Lista copiada"),()=>toast2("Não consegui copiar a lista"));return}
   if(d.nofoto){delete fotos[d.nofoto];saveFoto(d.nofoto,null);render();return}
   if(b.id==="logout"){fbApi&&fbApi.logout();return}
   if(b.id==="present"){showOn=true;try{si=+localStorage.getItem("olimp-si")||0}catch(x){}$("show").hidden=false;try{document.documentElement.requestFullscreen().catch(()=>{})}catch(x){}renderShow();return}
@@ -2758,6 +2806,7 @@ document.addEventListener("submit",e=>{
 });
 document.addEventListener("change",e=>{
   const t=e.target,d=t.dataset;if(!ready)return;
+  if(d.mat||t.id==="matD"||t.id==="matG"){if(d.mat){if(t.checked)mat.ok[d.mat]=1;else delete mat.ok[d.mat]}else if(t.id==="matD")mat.d=+t.value;else mat.grupos=+t.value;saveMat();t.blur();if(!d.mat)render();return}
   if(t.id==="nT"){change(()=>S.nTeams=+t.value);return}
   if(t.id==="mode"){change(()=>S.mode=t.value);return}
   if(d.tname){const v=t.value.trim();if(v)change(()=>S.teams.find(x=>x.id===d.tname).name=v);return}
