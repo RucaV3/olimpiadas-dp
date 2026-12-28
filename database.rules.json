@@ -11,6 +11,41 @@
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['name', 'age']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 30 && newData.child('age').isNumber()"
       }
+    },
+    "chaves": {
+      "$jogo": {
+        ".write": "auth != null && !data.exists() && newData.isString()",
+        ".validate": "$jogo.matches(/^[a-z0-9]{12}$/) && newData.isString() && newData.val().matches(/^[a-z0-9]{24}$/)"
+      }
+    },
+    "jogos": {
+      "$jogo": {
+        "donos": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && newData.isString() && newData.val() === root.child('chaves').child($jogo).val()"
+          }
+        },
+        "json": {
+          ".read": true,
+          ".write": "auth != null && root.child('jogos').child($jogo).child('donos').child(auth.uid).exists()",
+          ".validate": "newData.isString() && newData.val().length < 200000"
+        },
+        "fotos": {
+          ".read": true,
+          "$prova": {
+            ".write": "auth != null && root.child('jogos').child($jogo).child('donos').child(auth.uid).exists()",
+            ".validate": "newData.isString() && newData.val().length < 1000000"
+          }
+        },
+        "inscritos": {
+          ".read": true,
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('chaves').child($jogo).exists()",
+            ".validate": "newData.hasChildren(['name', 'age']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 30 && newData.child('age').isNumber()"
+          }
+        }
+      }
     }
   }
 }

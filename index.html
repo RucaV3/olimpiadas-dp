@@ -2453,10 +2453,25 @@ const PLANO=5;
 const uid=()=>Math.random().toString(36).slice(2,9);
 const fresh=()=>({v:1,plano:PLANO,players:[],mode:"mistos",ages:{},judge:null,jokers:{},tb:{},final:null,nTeams:3,teams:[],events:SAMPLE.map(n=>({id:uid(),name:n,joker:false})),results:{},bonus:{},points:[10,9,8,7,6,5,4,3,2,1,0,0,0,0,0,0,0,0,0,0],sample:true});
 let S=fresh(),tab="placar",ready=false,db=null,docRef=null,lastSaved="",undoStack=[],saveT=null,pending=null,editing=null,confirmKey=null,isHost=false,room=null,fbUser=null,fbApi=null,insMine=false,peers=[],peerAge={},myName="",myAge="";
-const JOIN=location.href.split("#")[0];
+// Cada grupo tem o seu jogo, em ?jogo=código, guardado em jogos/código. Sem código é o jogo original, em estado e inscritos.
+// Um código inválido nunca abre o jogo original. ?novo é a página para criar um jogo.
+const QS=new URLSearchParams(location.search),NOVO=QS.has("novo"),JOGO=(/^[a-z0-9]{12}$/.exec(QS.get("jogo")||"")||[""])[0];
+let falta=QS.has("jogo")&&!JOGO,chave="",donoUid=null;
+const NS=JOGO?"-"+JOGO:"",BASE=location.origin+location.pathname,JOIN=BASE+(JOGO?"?jogo="+JOGO:"");
+const P=x=>JOGO?`jogos/${JOGO}/${x.replace("estado/","")}`:x;
+const chaveDe=x=>(/(?:dono=|^)([a-z0-9]{24})$/.exec(String(x).trim())||[])[1]||"";
+if(JOGO){
+  // A chave sai logo da barra de endereço, para ninguém a partilhar sem querer.
+  chave=location.hash.startsWith("#dono=")?chaveDe(location.hash):"";
+  if(location.hash.startsWith("#dono="))history.replaceState(null,"",JOIN+"#equipas");
+  try{if(chave)localStorage.setItem("olimp-chave"+NS,chave);else chave=localStorage.getItem("olimp-chave"+NS)||""}catch(e){}
+}
+if(JOGO)addEventListener("hashchange",()=>{if(location.hash.startsWith("#dono="))location.reload()});
+const codigo=n=>{const a="abcdefghijkmnpqrstuvwxyz23456789";return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>a[x%32]).join("")};
+const meusJogos=()=>{try{return Object.keys(localStorage).filter(k=>/^olimp-chave-[a-z0-9]{12}$/.test(k)).map(k=>k.slice(12))}catch(e){return []}};
 const CFG=window.OLIMP_FIREBASE||null;
 const GTABS=[["entrar","Inscrição"],["placar","Placar"],["material","Material"]];
-const tabs=()=>isHost?TABS:GTABS;
+const tabs=()=>NOVO||falta?[]:isHost?TABS:GTABS;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:"#777";
 const $=id=>document.getElementById(id);
@@ -2474,17 +2489,25 @@ function ranking(){
 function evPts(e,t){const r=(S.results[e.id]||{})[t.id];return r?(S.points[r-1]||0)*(S.jokers[t.id]===e.id?2:1):null}
 
 function nav(){$("nav").innerHTML=tabs().map(([k,l])=>`<button data-tab="${k}" aria-current="${tab===k}">${l}</button>`).join("");status()}
-function presBtn(){const b=$("present");if(b)b.hidden=!isHost||!ready}
+function presBtn(){const b=$("present");if(b)b.hidden=!isHost||!ready||falta}
 function status(){presBtn();const s=$("st");if(s)s.textContent=!ready?"":db?(isHost?(pending||saveT?"a guardar…":"guardado"):"ao vivo"):"guardado neste aparelho"}
 
 function render(){
   nav();
+  if(NOVO||falta){$("app").innerHTML=NOVO?vNovo():vFalta();return}
   if(!ready){$("app").innerHTML=`<p class="empty">A carregar…</p>`;return}
   if(!isHost&&tab!=="anfitriao"&&!GTABS.some(t=>t[0]===tab))tab="entrar";
   if(isHost&&tab==="entrar"&&location.hash!=="#entrar")tab="placar";
   $("app").innerHTML=({placar:vPlacar,equipas:vEquipas,provas:vProvas,resultados:vResultados,material:vMaterial,entrar:vEntrar,anfitriao:vLogin})[tab]();
   qr();renderShow();
 }
+
+const linkNovo=t=>`<a href="?novo" style="color:inherit">${t}</a>`;
+function vFalta(){return `<div class="card empty"><h2>Este jogo não existe</h2><p>Confirma o link com quem to enviou.</p><p>${linkNovo("Criar um jogo novo")}</p></div>`}
+function vNovo(){const l=meusJogos();return `<h2>Faz as tuas Olimpíadas</h2><div class="card"><p style="margin-top:0">Cria um jogo só para o teu grupo, com as tuas equipas e os teus pontos. Já traz as provas, as regras e a lista de material.</p><button class="gold" id="criar">Criar o meu jogo</button><p class="mute" id="cErr">Não precisas de conta. Ficas tu como anfitrião.</p></div>
+  ${l.length?`<div class="card"><h3>Os teus jogos neste aparelho</h3>${l.map((j,i)=>`<p style="margin:6px 0"><a href="?jogo=${j}#equipas" style="color:inherit">Abrir o jogo ${l.length>1?i+1:""}</a></p>`).join("")}</div>`:""}`}
+function vPartilha(){return JOGO?`<div class="card"><h3>Guarda o teu link de anfitrião</h3><p class="mute">Com ele abres este jogo como anfitrião noutro telemóvel ou computador. Se o perderes, não há forma de o recuperar. Não o envies aos convidados: quem o tiver pode mudar tudo.</p><button class="gold" id="copyDono">Copiar link de anfitrião</button></div>`
+  :`<div class="card"><h3>Outros grupos</h3><p class="mute">Envia este link a quem quiser fazer as suas Olimpíadas. Cada grupo fica com as suas equipas e os seus pontos, sem mexer nos vossos.</p><button class="ghost" id="copyNovo">Copiar link para outros grupos</button></div>`}
 
 function vPlacar(){
   if(!S.teams.length)return `<div class="card empty"><h2>Ainda não há equipas</h2><p>Escreve os nomes dos participantes e sorteia as equipas.</p><button data-go="equipas">Formar equipas</button></div>`;
@@ -2509,7 +2532,7 @@ function vPlacar(){
 
 function vEquipas(){
   const hasRes=Object.values(S.results).some(o=>Object.keys(o).length);
-  return `<h2>Inscrições por QR code</h2>
+  return `${JOGO?vPartilha():""}<h2>Inscrições por QR code</h2>
   <div class="card qrc"><div id="qr" class="qr" aria-label="QR code para a inscrição"></div><div><p><b>Cada pessoa aponta a câmara do telemóvel ao código</b>, escreve o nome e aparece logo na lista abaixo.</p><p class="mute">Os nomes aparecem aqui assim que cada pessoa se inscreve. Quem não tiver telemóvel, escreves tu o nome e a idade à mão.</p><div class="row"><button class="gold" id="bigqr">Mostrar em grande</button><button class="ghost" id="copy">Copiar link</button></div>${room?`<p class="mute">${peers.filter(n=>n).length} pessoas inscritas pelo telemóvel</p>`:`<p class="mute">As inscrições pelo telemóvel ainda não estão ligadas à base de dados.</p>`}</div></div>
   <h2>Participantes</h2>
   <div class="card"><form id="addP" class="row"><input id="pName" placeholder="Nome e idade, ex.: Ana 34" autocomplete="off" aria-label="Nome do participante"><button>Adicionar</button></form>
@@ -2526,7 +2549,7 @@ function vEquipas(){
   <datalist id="gente">${S.players.map(p=>{const t=S.teams.find(t=>t.members.includes(p));return `<option value="${esc(p)}">${t?esc(t.name):S.judge===p?"Juiz-Duende":"sem equipa"}</option>`}).join("")}</datalist>
   <p class="mute">Escolhe da lista ou escreve um nome novo. Quem já estiver noutra equipa passa para esta. Os pontos das outras equipas ficam como estão.</p></div>
   ${S.teams.length?`<h2>Equipas</h2>${S.judge?`<p class="card"><b>Juiz-Duende:</b> ${esc(S.judge)}</p>`:""}<div class="teams">${S.teams.map(t=>`<div class="team" style="background:${col(t.color)}"><input data-tname="${t.id}" value="${esc(t.name)}" aria-label="Nome da equipa"><ul>${t.members.map(m=>`<li>${esc(m)}<select data-move="${esc(m)}" aria-label="Mudar ${esc(m)} de equipa">${S.teams.map(o=>`<option value="${o.id}" ${o.id===t.id?"selected":""}>${esc(o.name)}</option>`).join("")}</select></li>`).join("")||'<li>Sem ninguém</li>'}</ul></div>`).join("")}</div><p class="mute">Podes mudar o nome de uma equipa ou trocar alguém de equipa à mão.</p>`:""}
-  ${S.teams.length?`<div class="card"><button class="ghost" id="reset">${confirmKey==="reset"?"Sim, apagar tudo":"Recomeçar do zero"}</button> ${confirmKey==="reset"?'<span class="mute">Apaga participantes, equipas e resultados. As provas ficam.</span>':""}</div>`:""}`;
+  ${S.teams.length?`<div class="card"><button class="ghost" id="reset">${confirmKey==="reset"?"Sim, apagar tudo":"Recomeçar do zero"}</button> ${confirmKey==="reset"?'<span class="mute">Apaga participantes, equipas e resultados. As provas ficam.</span>':""}</div>`:""}${JOGO?"":vPartilha()}`;
 }
 
 function vProvas(){
@@ -2579,8 +2602,8 @@ const MATERIAL={
 const ARTIGOS=[
 ["Para comprar",[["copos","copos de plástico","metade vermelhos, metade azuis"],["palhinhas","palhinhas","1 por pessoa"],["linguas","línguas-da-sogra","1 por pessoa"],["baloes","balões","compra alguns a mais, porque rebentam"],["pingpong","bolas de ping pong","número aproximado, 5 por dupla"],["bengalas","bengalas de açúcar"],["marshmallows","marshmallows","número aproximado; também dá com bolas de algodão"],["algodao","bolas de algodão"],["velas","velas de chá"]]],
 ["Para procurar em casa",[["rolos","rolos de papel higiénico vazios","começa a guardá-los com tempo"],["papel","rolos de papel higiénico cheios"],["pratos","pratos"],["tacas","taças"],["meias","meias compridas"],["laranjas","laranjas"],["fios","fios","cerca de 1 metro cada"],["fita","rolo de fita-cola","para a linha e o tabuleiro no chão"],["baldes","baldes"],["bolas","bolas de Natal de plástico","ou meias enroladas"],["isqueiro","isqueiro","acende um adulto"]]]];
-let mat={d:0,grupos:2,ok:{}};try{mat=Object.assign(mat,JSON.parse(localStorage.getItem("olimp-material")||"{}"))}catch(e){}
-function saveMat(){try{localStorage.setItem("olimp-material",JSON.stringify(mat))}catch(e){}}
+let mat={d:0,grupos:2,ok:{}};try{mat=Object.assign(mat,JSON.parse(localStorage.getItem("olimp-material"+NS)||"{}"))}catch(e){}
+function saveMat(){try{localStorage.setItem("olimp-material"+NS,JSON.stringify(mat))}catch(e){}}
 function material(){
   const d=mat.d||Math.max(2,S.teams.length||10),g=Math.max(2,Math.ceil(d/mat.grupos)),p=Math.max(2*d,d===S.teams.length?S.teams.reduce((a,t)=>a+t.members.length,0):0);
   const q={},uso={},outras=[];
@@ -2669,16 +2692,17 @@ function vShow(){
 let empate=false;
 function livre(r){const oc=new Set(),n={};Object.values(r).forEach(p=>{n[p]=(n[p]||0)+1});for(const p in n)for(let i=0;i<n[p];i++)oc.add(+p+i);let k=1;while(oc.has(k))k++;return k}
 function renderShow(){if(!showOn)return;$("show").innerHTML=vShow()}
-function go(d){const n=steps().length;const ni=Math.max(0,Math.min(n-1,si+d));if(ni===si)return;si=ni;empate=false;resetTimer();try{localStorage.setItem("olimp-si",si)}catch(e){}renderShow()}
+function go(d){const n=steps().length;const ni=Math.max(0,Math.min(n-1,si+d));if(ni===si)return;si=ni;empate=false;resetTimer();try{localStorage.setItem("olimp-si"+NS,si)}catch(e){}renderShow()}
 
 function vLogin(){
-  if(isHost)return `<div class="card"><h2>Modo anfitrião ativo</h2><p class="mute">Tens acesso a tudo. Este aparelho fica com a sessão iniciada.</p><div class="row"><button data-tab="equipas">Ir para as equipas</button><button class="ghost" id="logout">Terminar sessão</button></div></div>`;
+  if(isHost)return `<div class="card"><h2>Modo anfitrião ativo</h2><p class="mute">Tens acesso a tudo. Este aparelho fica com a sessão iniciada.</p><div class="row"><button data-tab="equipas">Ir para as equipas</button>${JOGO?"":`<button class="ghost" id="logout">Terminar sessão</button>`}</div></div>`;
+  if(JOGO)return `<h2>Entrar como anfitrião</h2><div class="card"><form id="entraDono" style="display:grid;gap:10px"><label>Link de anfitrião<input id="lDono" autocomplete="off" required></label><button>Entrar</button></form><p class="mute">Cola aqui o link que guardaste quando criaste o jogo.</p></div>`;
   return `<h2>Entrar como anfitrião</h2><div class="card"><form id="login" style="display:grid;gap:10px"><label>Email<input id="lEmail" type="email" autocomplete="username" required></label><label>Palavra-passe<input id="lPass" type="password" autocomplete="current-password" required></label><button>Entrar</button></form><p class="mute" id="lErr">${CFG?"Só o anfitrião precisa de entrar. Os convidados não precisam de conta.":"A base de dados ainda não está configurada."}</p></div>`;
 }
 const who=t=>t.members&&t.members.length?` <span class="who">(${t.members.map(esc).join(" e ")})</span>`:"";
 const myTeam=()=>!isHost&&myName?S.teams.find(t=>t.members.includes(myName)):null;
 function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.78))};im.onerror=no;im.src=u})}
-function saveFoto(id,u){if(fbApi&&fbApi.foto)fbApi.foto(id,u).catch(()=>toast2("Não consegui guardar a foto"));else try{localStorage.setItem("olimp-fotos",JSON.stringify(fotos))}catch(x){toast2("Foto grande demais para guardar neste aparelho")}}
+function saveFoto(id,u){if(fbApi&&fbApi.foto)fbApi.foto(id,u).catch(()=>toast2("Não consegui guardar a foto"));else try{localStorage.setItem("olimp-fotos"+NS,JSON.stringify(fotos))}catch(x){toast2("Foto grande demais para guardar neste aparelho")}}
 function vEntrar(){
   const allIns=[...S.players,...peers.filter(n=>n&&!S.players.includes(n)&&!(S.kicked||[]).includes(n))].filter((n,i,a)=>a.indexOf(n)===i);
   const ok=myName&&(S.players.includes(myName)||insMine),team=ok&&S.teams.find(t=>t.members.includes(myName)),judge=ok&&S.judge===myName;
@@ -2686,7 +2710,7 @@ function vEntrar(){
   ${team?`<div class="team" style="background:${col(team.color)}"><h2 style="margin:0">${esc(team.name)}</h2>${S.teams.length&&ranking().some(x=>x.p)?(()=>{const x=ranking().find(y=>y.t.id===team.id);return `<p style="margin:2px 0 0;font-weight:800;font-size:20px">${x.pos}.º lugar · ${x.p} pontos</p>`})():""}<p style="margin:4px 0 0;font-weight:700">${team.members.map(esc).join(" e ")}</p></div><p class="mute">A classificação atualiza sozinha. Vê todas as duplas no Placar.</p>`:""}
   <div class="card"><form id="join" class="row"><input id="jName" placeholder="O teu nome" autocomplete="given-name" maxlength="30" value="${esc(myName)}" aria-label="O teu nome"><input id="jAge" type="number" inputmode="numeric" min="1" max="110" placeholder="Idade" value="${esc(myAge)}" aria-label="A tua idade" style="flex:0 1 6.5em;width:6.5em" required><button>${myName?"Atualizar":"Entrar"}</button></form>
   <p class="mute">${!room?(CFG?"A ligar…":"As inscrições ainda não estão ligadas. Pede ao anfitrião para escrever o teu nome."):ok?`Inscrito como <b>${esc(myName)}</b>. ${team||judge?"":"Espera pelo sorteio das equipas, que aparece aqui."}`:myName?"Inscrição enviada! O teu nome aparece na lista assim que o anfitrião a confirmar.":"Escreve o nome como a família te conhece."}</p></div>
-  ${allIns.length?`<div class="card"><h3>Já inscritos (${allIns.length})</h3><div class="chips">${allIns.map(p=>`<span class="chip" style="padding-right:12px">${esc(p)}</span>`).join("")}</div></div>`:""}<p class="mute" style="text-align:center"><a href="#anfitriao" data-tab="anfitriao" style="color:inherit">Sou o anfitrião</a></p>`;
+  ${allIns.length?`<div class="card"><h3>Já inscritos (${allIns.length})</h3><div class="chips">${allIns.map(p=>`<span class="chip" style="padding-right:12px">${esc(p)}</span>`).join("")}</div></div>`:""}<p class="mute" style="text-align:center"><a href="#anfitriao" data-tab="anfitriao" style="color:inherit">Sou o anfitrião</a> · ${linkNovo("Criar um jogo para outro grupo")}</p>`;
 }
 function qrSvg(){try{const q=qrcode(0,"M");q.addData(JOIN);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return "<p>"+esc(JOIN)+"</p>"}}
 function qr(){const el=$("qr");if(el&&!el.firstChild)el.innerHTML=qrSvg()}
@@ -2705,7 +2729,7 @@ function change(fn,msg){
 function toast2(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3000)}
 function toast(msg){const t=$("toast");t.innerHTML=`<span>${esc(msg)}</span><button id="undo">Desfazer</button>`;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,5000)}
 function save(){
-  try{localStorage.setItem("olimp-natal",JSON.stringify(S))}catch(e){}
+  try{localStorage.setItem("olimp-natal"+NS,JSON.stringify(S))}catch(e){}
   if(!db)return status();
   clearTimeout(saveT);saveT=setTimeout(flush,400);status();
 }
@@ -2768,11 +2792,13 @@ document.addEventListener("click",e=>{
   if(d.tab){tab=d.tab;editing=null;render();if(location.hash!=="#"+tab)history.replaceState(null,"","#"+tab);return}
   if(b.id==="bigqr"){$("big").hidden=false;$("bigq").innerHTML=qrSvg();return}
   if(b.id==="closebig"){$("big").hidden=true;return}
+  if(b.id==="criar"){criar(b);return}
+  if(b.id==="copyDono"||b.id==="copyNovo"){const x=b.id==="copyNovo"?BASE+"?novo":JOIN+"#dono="+chave;navigator.clipboard.writeText(x).then(()=>toast2("Link copiado"),()=>toast2(x));return}
   if(b.id==="copy"){navigator.clipboard.writeText(JOIN).then(()=>toast2("Link copiado"),()=>toast2(JOIN));return}
   if(b.id==="matCopy"){const x=matTexto();navigator.clipboard.writeText(x).then(()=>toast2("Lista copiada"),()=>toast2("Não consegui copiar a lista"));return}
   if(d.nofoto){delete fotos[d.nofoto];saveFoto(d.nofoto,null);render();return}
   if(b.id==="logout"){fbApi&&fbApi.logout();return}
-  if(b.id==="present"){showOn=true;try{si=+localStorage.getItem("olimp-si")||0}catch(x){}$("show").hidden=false;try{document.documentElement.requestFullscreen().catch(()=>{})}catch(x){}renderShow();return}
+  if(b.id==="present"){showOn=true;try{si=+localStorage.getItem("olimp-si"+NS)||0}catch(x){}$("show").hidden=false;try{document.documentElement.requestFullscreen().catch(()=>{})}catch(x){}renderShow();return}
   if(b.id==="sexit"){showOn=false;$("show").hidden=true;resetTimer();try{document.fullscreenElement&&document.exitFullscreen()}catch(x){}return}
   if(b.id==="snext"){go(1);return}
   if(b.id==="sprev"){go(-1);return}
@@ -2798,8 +2824,9 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("submit",e=>{
   e.preventDefault();if(!ready&&e.target.id!=="join"&&e.target.id!=="login")return;
+  if(e.target.id==="entraDono"){const k=chaveDe($("lDono").value);if(!k){toast2("Esse não é o link de anfitrião");return}location.href=JOIN+"#dono="+k;location.reload();return}
   if(e.target.id==="login"){if(!fbApi){return}$("lErr").textContent="A entrar…";const lt=setTimeout(()=>{const el=$("lErr");if(el)el.textContent="Está a demorar. Verifica a ligação à internet e tenta outra vez."},15000);fbApi.login($("lEmail").value.trim(),$("lPass").value).then(()=>{clearTimeout(lt);document.activeElement&&document.activeElement.blur();tab="equipas";history.replaceState(null,"","#equipas");render()}).catch(x=>{clearTimeout(lt);const c=(x&&x.code)||"";const el=$("lErr");if(el)el.textContent=/invalid|wrong|not-found|credential/.test(c)?"Email ou palavra-passe errados.":/too-many/.test(c)?"Demasiadas tentativas. Espera um bocado e tenta outra vez.":/network/.test(c)?"Sem ligação à internet.":"Não deu para entrar ("+c+")."});return}
-  if(e.target.id==="join"){const v=$("jName").value.trim().slice(0,30);if(!v)return;myName=v;myAge=String(parseInt($("jAge").value)||"");try{localStorage.setItem("olimp-nome",v);localStorage.setItem("olimp-idade",myAge)}catch(x){}if(room)try{room.presence({olimpName:v,olimpAge:+myAge||null})}catch(x){}render();return}
+  if(e.target.id==="join"){const v=$("jName").value.trim().slice(0,30);if(!v)return;myName=v;myAge=String(parseInt($("jAge").value)||"");try{localStorage.setItem("olimp-nome"+NS,v);localStorage.setItem("olimp-idade"+NS,myAge)}catch(x){}if(room)try{room.presence({olimpName:v,olimpAge:+myAge||null})}catch(x){}render();return}
   if(e.target.id==="addP"){const items=$("pName").value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s:]+(\d{1,3})$/);return m?[m[1].trim(),+m[2]]:[x,null]}).filter(x=>x[0]);if(!items.length)return;const names=items.map(x=>x[0]);change(()=>{S.ages=S.ages||{};items.forEach(([n,a])=>{if(!S.players.includes(n))S.players.push(n);if(a)S.ages[n]=a});S.kicked=(S.kicked||[]).filter(k=>!names.includes(k))});$("pName").focus()}
   if(e.target.id==="addT"){const nome=$("tNome").value.trim(),ps=[$("tA").value.trim(),$("tB").value.trim()];if(!ps[0]||!ps[1]||igual(ps[0],ps[1])){toast2("Escolhe duas pessoas diferentes");return}nova={nome:"",a:"",b:""};change(()=>criarEquipa(nome,ps),"Equipa criada!");return}
   if(e.target.id==="addE"){const v=$("eName").value.trim();if(!v)return;change(()=>{S.events.push({id:uid(),name:v,joker:false});S.sample=false});$("eName").focus()}
@@ -2822,42 +2849,65 @@ function snow(){const s=$("snow"),w=s.clientWidth||400,h=s.clientHeight||160;s.s
 const ro=new ResizeObserver(snow);ro.observe($("snow"));
 
 const h=location.hash.slice(1);tab=h==="anfitriao"?"anfitriao":TABS.some(t=>t[0]===h)?h:"entrar";
-try{myName=localStorage.getItem("olimp-nome")||"";myAge=localStorage.getItem("olimp-idade")||""}catch(e){}
-try{const l=!(CFG&&CFG.apiKey)&&localStorage.getItem("olimp-natal");if(l)apply(l);const fz=!(CFG&&CFG.apiKey)&&localStorage.getItem("olimp-fotos");if(fz)fotos=JSON.parse(fz)}catch(e){}
+try{myName=localStorage.getItem("olimp-nome"+NS)||"";myAge=localStorage.getItem("olimp-idade"+NS)||""}catch(e){}
+try{const l=!(CFG&&CFG.apiKey)&&localStorage.getItem("olimp-natal"+NS);if(l)apply(l);const fz=!(CFG&&CFG.apiKey)&&localStorage.getItem("olimp-fotos"+NS);if(fz)fotos=JSON.parse(fz)}catch(e){}
 render();
 
+async function criar(b){
+  const err=t=>{const e=$("cErr");if(e)e.textContent=t;b.disabled=false};
+  b.disabled=true;$("cErr").textContent="A criar…";
+  const lento=setTimeout(()=>err("Está a demorar. Verifica a ligação à internet e tenta outra vez."),15000);
+  try{
+    const {D,U,fdb,auth}=await ligar();await auth.authStateReady();
+    const u=auth.currentUser||(await U.signInAnonymously(auth)).user,j=codigo(12),k=codigo(24);
+    await D.set(D.ref(fdb,"chaves/"+j),k);
+    await D.set(D.ref(fdb,`jogos/${j}/donos/${u.uid}`),k);
+    await D.set(D.ref(fdb,`jogos/${j}/json`),JSON.stringify(fresh()));
+    clearTimeout(lento);try{localStorage.setItem("olimp-chave-"+j,k)}catch(e){}
+    location.replace(BASE+"?jogo="+j+"#dono="+k);
+  }catch(x){console.error(x);clearTimeout(lento);err("Não deu para criar o jogo. Tenta outra vez daqui a pouco.")}
+}
+let ligado=null;
+function ligar(){return ligado=ligado||(async()=>{
+  const [A,D,U]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-database.js"),import(FB+"firebase-auth.js")]);
+  const app=A.initializeApp(CFG);return {A,D,U,app,auth:U.getAuth(app),fdb:D.getDatabase(app,CFG.databaseURL)};
+})().catch(e=>{ligado=null;throw e})}
 let gotData=false;const onAuth={host:null};
 const FB="https://www.gstatic.com/firebasejs/10.12.2/";
 const fallback=setTimeout(()=>{if(!ready){ready=true;db=null;render()}},20000);
 const busy=()=>{const a=document.activeElement;return a&&a.matches("input,select,textarea")&&$("app").contains(a)};
+if(JOGO||NOVO){const x=document.querySelector("header p");x.firstChild.textContent="Equipas, provas e placar "}
 (async()=>{
+  if(NOVO||falta){clearTimeout(fallback);ready=true;render();return}
   if(!CFG||!CFG.apiKey){clearTimeout(fallback);isHost=true;ready=true;render();return}
   try{
-    const [A,D,U]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-database.js"),import(FB+"firebase-auth.js")]);
-    const app=A.initializeApp(CFG),auth=U.getAuth(app);
+    const {D,U,app,auth,fdb:direta}=await ligar();
     // descobre a região da base de dados: tenta cada endereço até um responder
     const urls=[...new Set([CFG.databaseURL,`https://${CFG.projectId}-default-rtdb.europe-west1.firebasedatabase.app`,`https://${CFG.projectId}-default-rtdb.firebaseio.com`].filter(Boolean))];
-    let fdb=null;try{const k=localStorage.getItem("olimp-dburl");if(k&&urls.includes(k))urls.unshift(k)}catch(x){}
-    for(const u of [...new Set(urls)]){const d=D.getDatabase(app,u);const ok=await new Promise(res=>{const t=setTimeout(()=>{off();res(false)},5000);const off=D.onValue(D.ref(d,"estado"),()=>{clearTimeout(t);off();res(true)},()=>{clearTimeout(t);res(false)})});if(ok){fdb=d;try{localStorage.setItem("olimp-dburl",u)}catch(x){}break}}
+    let fdb=JOGO?direta:null;if(!JOGO)try{const k=localStorage.getItem("olimp-dburl");if(k&&urls.includes(k))urls.unshift(k)}catch(x){}
+    if(!JOGO)for(const u of [...new Set(urls)]){const d=D.getDatabase(app,u);const ok=await new Promise(res=>{const t=setTimeout(()=>{off();res(false)},5000);const off=D.onValue(D.ref(d,"estado"),()=>{clearTimeout(t);off();res(true)},()=>{clearTimeout(t);res(false)})});if(ok){fdb=d;try{localStorage.setItem("olimp-dburl",u)}catch(x){}break}}
     if(!fdb)throw new Error("sem ligação à base de dados");
-    db=fdb;docRef={set:o=>D.set(D.ref(fdb,"estado/json"),o.json)};
-    fbApi={foto:(id,u)=>D.set(D.ref(fdb,"estado/fotos/"+id),u),login:(e,p)=>U.signInWithEmailAndPassword(auth,e,p),logout:()=>U.signOut(auth)};
+    db=fdb;docRef={set:o=>D.set(D.ref(fdb,P("estado/json")),o.json)};
+    fbApi={foto:(id,u)=>D.set(D.ref(fdb,P("estado/fotos/")+id),u),login:(e,p)=>U.signInWithEmailAndPassword(auth,e,p),logout:()=>U.signOut(auth)};
     let offIns=null;
-    U.onAuthStateChanged(auth,u=>{
-      fbUser=u;isHost=!!u&&!u.isAnonymous;
+    const onUser=u=>{
+      fbUser=u;isHost=!!u&&(JOGO?donoUid===u.uid:!u.isAnonymous);
+      // Nos jogos de outros grupos, é anfitrião quem tiver a chave do jogo.
+      if(JOGO&&u&&chave&&!isHost)D.set(D.ref(fdb,P("donos/")+u.uid),chave).then(()=>{if(fbUser&&fbUser.uid===u.uid){donoUid=u.uid;onUser(u)}}).catch(()=>{chave="";try{localStorage.removeItem("olimp-chave"+NS)}catch(e){}toast2("Esse link de anfitrião não é deste jogo")});
       if(!u){U.signInAnonymously(auth).catch(()=>{});room=null;render();return}
-      room={presence:o=>D.set(D.ref(fdb,"inscritos/"+u.uid),{name:String(o.olimpName||"").slice(0,30),age:+o.olimpAge||0,at:Date.now()}).catch(x=>toast2("Não consegui enviar a inscrição"))};
+      room={presence:o=>D.set(D.ref(fdb,P("inscritos/")+u.uid),{name:String(o.olimpName||"").slice(0,30),age:+o.olimpAge||0,at:Date.now()}).catch(x=>toast2("Não consegui enviar a inscrição"))};
       if(offIns&&offIns!=="err"){offIns();}offIns=null;
-      {offIns=D.onValue(D.ref(fdb,"inscritos"),sn=>{const v=sn.val()||{};insMine=!!(fbUser&&v[fbUser.uid]);const l=Object.values(v).map(x=>({n:String(x&&x.name||"").trim().slice(0,30),a:+(x&&x.age)||0}));peers=l.map(x=>x.n);peerAge={};l.forEach(x=>{if(x.n&&x.a>0&&x.a<120)peerAge[x.n]=x.a});absorb();if((tab==="equipas"||tab==="entrar")&&!busy())render()},()=>{offIns="err"})}
+      {offIns=D.onValue(D.ref(fdb,P("inscritos")),sn=>{const v=sn.val()||{};insMine=!!(fbUser&&v[fbUser.uid]);const l=Object.values(v).map(x=>({n:String(x&&x.name||"").trim().slice(0,30),a:+(x&&x.age)||0}));peers=l.map(x=>x.n);peerAge={};l.forEach(x=>{if(x.n&&x.a>0&&x.a<120)peerAge[x.n]=x.a});absorb();if((tab==="equipas"||tab==="entrar")&&!busy())render()},()=>{offIns="err"})}
       if(!isHost&&myName&&tab==="entrar"&&!S.players.includes(myName))room.presence({olimpName:myName,olimpAge:myAge});
       const was=onAuth.host;onAuth.host=isHost;
-      if(isHost&&tab==="anfitriao"){tab="equipas";history.replaceState(null,"","#equipas")}
+      if(isHost&&(tab==="anfitriao"||JOGO&&was===false&&location.hash==="#equipas")){tab="equipas";history.replaceState(null,"","#equipas")}
       if(was!==isHost||!busy())render();
-    });
-    D.onValue(D.ref(fdb,"estado/fotos"),sn=>{fotos=sn.val()||{};if(!busy())render()},()=>{});
-    D.onValue(D.ref(fdb,"estado/json"),snap=>{
+    };
+    U.onAuthStateChanged(auth,onUser);
+    D.onValue(D.ref(fdb,P("estado/fotos")),sn=>{fotos=sn.val()||{};if(!busy())render()},()=>{});
+    D.onValue(D.ref(fdb,P("estado/json")),snap=>{
       gotData=true;clearTimeout(fallback);
-      const j0=snap.val(),v=typeof j0==="string"?{json:j0}:null;
+      const j0=snap.val();falta=!!JOGO&&j0===null;const v=typeof j0==="string"?{json:j0}:null;
       if(!v&&!saveT&&!pending){S=fresh();lastSaved=""}
       if(v&&v.json){const j=v.json;if(j!==JSON.stringify(S)&&!saveT&&!pending){lastSaved=j;apply(j)}else lastSaved=j}
       const wasReady=ready;ready=true;
