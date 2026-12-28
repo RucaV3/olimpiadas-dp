@@ -1,6 +1,6 @@
-# Olimpíadas do DP
+# Olimpíadas do Natal
 
-Site das Olimpíadas do DP: inscrições por QR code (nome e idade), sorteio de duplas que junta gerações, resultados, placar e modo de apresentação.
+Site das Olimpíadas do Natal: inscrições por QR code (nome e idade), sorteio de duplas que junta gerações, resultados, placar e modo de apresentação.
 
 - `index.html`: o site todo.
 - `config.js`: configuração do Firebase (Realtime Database + Authentication).
