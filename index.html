@@ -2490,7 +2490,7 @@ function evPts(e,t){const r=(S.results[e.id]||{})[t.id];return r?(S.points[r-1]|
 
 function nav(){$("nav").innerHTML=tabs().map(([k,l])=>`<button data-tab="${k}" aria-current="${tab===k}">${l}</button>`).join("");status()}
 function presBtn(){const b=$("present");if(b)b.hidden=!isHost||!ready||falta}
-function status(){presBtn();const s=$("st");if(s)s.textContent=!ready?"":db?(isHost?(pending||saveT?"a guardar…":"guardado"):"ao vivo"):"guardado neste aparelho"}
+function status(){presBtn();const s=$("st");if(s)s.textContent=!ready||NOVO||falta?"":db?(isHost?(pending||saveT?"a guardar…":"guardado"):"ao vivo"):"guardado neste aparelho"}
 
 function render(){
   nav();
